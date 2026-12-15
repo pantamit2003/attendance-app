@@ -41,13 +41,14 @@ USERS = {
     "rahul": {"password": "1234"},
     "ranjeet": {"password": "1234"},
     "muneer": {"password": "1234"},
+    "majeed": {"password": "1234"},
     
 }
 SECURE_USERS = ["ansh","rahul","ajad","ramniwas","lakshman","prempatil","mithlesh"]
 ADMIN_USER = "admin"
 ADMIN_PASSWORD = "admin123"
 
-EBO_USERS = ["muneer"]
+EBO_USERS = ["muneer","majeed"]
 
 # ================= HELPERS =================
 def now_ist():
