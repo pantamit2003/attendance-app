@@ -40,11 +40,14 @@ USERS = {
     "himanshu": {"password": "1234"},
     "rahul": {"password": "1234"},
     "ranjeet": {"password": "1234"},
+    "muneer": {"password": "1234"},
     
 }
 SECURE_USERS = ["ansh","rahul","ajad","ramniwas","lakshman","prempatil","mithlesh"]
 ADMIN_USER = "admin"
 ADMIN_PASSWORD = "admin123"
+
+EBO_USERS = ["muneer"]
 
 # ================= HELPERS =================
 def now_ist():
@@ -423,9 +426,16 @@ if st.session_state.logged and not st.session_state.admin:
             photo_path = upload_photo(photo, user)
             punch_time = now_ist()
             save_row({
-                "date": today.isoformat(), "name": user, "punch_type": "IN",
-                "time": punch_time.strftime("%H:%M:%S"), "lat": lat, "lon": lon,
-                "warehouse_id": nearest_wh["id"], "warehouse_name": nearest_wh["name"], "photo": photo_path,
+                "date": today.isoformat(),
+                "name": user,
+                "employee_type": "EBO" if user in EBO_USERS else "WAREHOUSE",
+                "punch_type": "IN",
+                "time": punch_time.strftime("%H:%M:%S"),
+                "lat": lat,
+                "lon": lon,
+                "warehouse_id": nearest_wh["id"],
+                "warehouse_name": nearest_wh["name"],
+                "photo": photo_path,
             })
             st.balloons()
             st.markdown(f"""
@@ -447,9 +457,16 @@ if st.session_state.logged and not st.session_state.admin:
             photo_path = upload_photo(photo, user)
             punch_time = now_ist()
             save_row({
-                "date": today.isoformat(), "name": user, "punch_type": "OUT",
-                "time": punch_time.strftime("%H:%M:%S"), "lat": lat, "lon": lon,
-                "warehouse_id": nearest_wh["id"], "warehouse_name": nearest_wh["name"], "photo": photo_path,
+                "date": today.isoformat(),
+                "name": user,
+                "employee_type": "EBO" if user in EBO_USERS else "WAREHOUSE",
+                "punch_type": "OUT",
+                "time": punch_time.strftime("%H:%M:%S"),
+                "lat": lat,
+                "lon": lon,
+                "warehouse_id": nearest_wh["id"],
+                "warehouse_name": nearest_wh["name"],
+                "photo": photo_path,
             })
             st.balloons()
             st.markdown(f"""
@@ -492,7 +509,27 @@ if st.session_state.logged and not st.session_state.admin:
 if st.session_state.logged and st.session_state.admin:
     st.markdown("#### 🛡️ Admin Dashboard")
 
+
+    # Employee Type Filter
+    employee_filter = st.radio(
+        "Select Employee Category",
+        ["ALL", "WAREHOUSE", "EBO"],
+        horizontal=True
+    )    
     df = load_data()
+    if "employee_type" not in df.columns:
+        df["employee_type"] = "WAREHOUSE"
+        
+    df["employee_type"] = (
+    df["employee_type"]
+    .fillna("WAREHOUSE")
+    .astype(str)
+    .str.strip()
+    .str.upper()
+    )
+
+    if employee_filter != "ALL":
+        df = df[df["employee_type"] == employee_filter]
     df["date"] = pd.to_datetime(df["date"])
     today = now_ist().date()
 
@@ -510,7 +547,12 @@ if st.session_state.logged and st.session_state.admin:
         filtered_df = df[(df["date"].dt.date >= start) & (df["date"].dt.date <= end)]
 
     # ── Stat cards ──
-    all_users = list(USERS.keys())
+    if employee_filter == "EBO":
+        all_users = EBO_USERS
+    elif employee_filter == "WAREHOUSE":
+        all_users = [u for u in USERS if u not in EBO_USERS]
+    else:
+        all_users = list(USERS.keys())
     today_df_admin = df[df["date"].dt.date == today].copy()
     today_df_admin["name"] = today_df_admin["name"].astype(str).str.strip().str.lower()
     punched_today = today_df_admin["name"].unique().tolist()
@@ -626,15 +668,50 @@ if st.session_state.logged and st.session_state.admin:
 
     with tab4:
         remarks_data = load_remarks()
+
         if not remarks_data:
             st.info("📝 No remarks found")
         else:
             remarks_df = pd.DataFrame(remarks_data)
-            # Employee filter for remarks
-            rem_names = sorted(remarks_df["user_name"].astype(str).str.lower().unique().tolist())
-            sel_rem = st.selectbox("Filter remarks by employee", ["All"] + rem_names, key="rem_filter")
-            show_rem = remarks_df if sel_rem == "All" else remarks_df[remarks_df["user_name"].str.lower() == sel_rem]
-            st.dataframe(show_rem[["user_name","date","time","remark"]], use_container_width=True, hide_index=True)
+
+            remarks_df["user_name_clean"] = (
+                remarks_df["user_name"]
+                .astype(str)
+                .str.strip()
+                .str.lower()
+            )
+
+            remarks_df = remarks_df[
+                remarks_df["user_name_clean"].isin(all_users)
+            ]
+
+            if remarks_df.empty:
+                st.info("No remarks found for this category.")
+            else:
+                rem_names = sorted(
+                    remarks_df["user_name_clean"].unique().tolist()
+                )
+
+                sel_rem = st.selectbox(
+                    "Filter remarks by employee",
+                    ["All"] + rem_names,
+                    key="rem_filter"
+                )
+
+                show_rem = (
+                    remarks_df
+                    if sel_rem == "All"
+                    else remarks_df[
+                        remarks_df["user_name_clean"] == sel_rem
+                    ]
+                )
+
+                st.dataframe(
+                    show_rem[["user_name", "date", "time", "remark"]],
+                    use_container_width=True,
+                    hide_index=True
+                )
+        
 
     with tab5:
         st.markdown("#### Download attendance data")
