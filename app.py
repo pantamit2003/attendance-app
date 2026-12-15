@@ -5,6 +5,7 @@ from datetime import datetime
 import math
 from supabase.client import create_client
 from streamlit_cookies_manager import EncryptedCookieManager
+from streamlit_geolocation import streamlit_geolocation
 
 cookies = EncryptedCookieManager(prefix="my_app", password="super_secret_key")
 if not cookies.ready():
@@ -102,25 +103,7 @@ def load_remarks():
     res = supabase.table("attendance_remarks").select("*").order("created_at", desc=True).execute()
     return res.data or []
 
-# ================= GPS SCRIPT =================
-st.markdown("""
-<script>
-function getLocation(){
-  navigator.geolocation.getCurrentPosition(
-    function(pos){
-      const lat = pos.coords.latitude;
-      const lon = pos.coords.longitude;
-      const url = new URL(window.location.href);
-      url.searchParams.set("lat", lat);
-      url.searchParams.set("lon", lon);
-      window.location.href = url.toString();
-    },
-    function(err){ alert("Location error: " + err.message); },
-    { enableHighAccuracy: true, timeout: 10000 }
-  );
-}
-</script>
-""", unsafe_allow_html=True)
+
 
 # ================= GLOBAL CSS =================
 st.markdown("""
@@ -289,15 +272,20 @@ if st.session_state.logged and not st.session_state.admin:
     st.markdown(f"<p style='color:#6c757d;font-size:14px;margin-top:0;'>📅 {today.strftime('%A, %d %B %Y')}</p>", unsafe_allow_html=True)
 
     # GPS Button
-    st.markdown('<button onclick="getLocation()" style="background:#1a5fa8;color:white;border:none;padding:10px 20px;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;width:100%;margin-bottom:12px;">📍 Get My Location</button>', unsafe_allow_html=True)
-
-    params = st.query_params
-    if "lat" not in params or "lon" not in params:
-        st.warning("📍 Tap the button above to get your location first.")
+    # ================= GPS LOCATION =================
+    st.markdown("### 📍 Verify Your Location")
+    
+    location = streamlit_geolocation()
+    
+    if not location or location.get("latitude") is None or location.get("longitude") is None:
+        st.warning("📍 Please click the location button and allow GPS permission.")
         st.stop()
-
-    lat = float(params["lat"])
-    lon = float(params["lon"])
+    
+    lat = float(location["latitude"])
+    lon = float(location["longitude"])
+    
+    st.success("✅ Location captured successfully")
+    st.caption(f"GPS: {lat:.5f}, {lon:.5f}")
 
     warehouse_ids = get_allowed_warehouse_ids(user)
     if not warehouse_ids:
