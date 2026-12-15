@@ -4,3 +4,4 @@ pytz
 Pillow
 supabase
 streamlit-cookies-manager
+streamlit-geolocation
