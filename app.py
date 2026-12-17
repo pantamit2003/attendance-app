@@ -44,7 +44,7 @@ USERS = {
     "majeed": {"password": "1234"},
     
 }
-SECURE_USERS = ["ansh","rahul","ajad","ramniwas","lakshman","prempatil","mithlesh"]
+SECURE_USERS = ["ansh","rahul","ajad","lakshman","prempatil","mithlesh"]
 ADMIN_USER = "admin"
 ADMIN_PASSWORD = "admin123"
 
