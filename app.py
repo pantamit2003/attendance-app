@@ -227,7 +227,7 @@ if "logged" not in st.session_state:
     st.session_state.user = None
     st.session_state.admin = False
 
-st.title("📍 Swiss Military Attendance System ( Factory + EBO )"
+st.title("📍 Swiss Military Attendance System ( Factory + EBO ")
 
 # ================= LOGIN =================
 if not st.session_state.logged:
