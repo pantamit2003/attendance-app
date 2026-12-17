@@ -514,7 +514,7 @@ if st.session_state.logged and st.session_state.admin:
     # Employee Type Filter
     employee_filter = st.radio(
         "Select Employee Category",
-        ["ALL", "FACTORY", "EBO"],
+        ["ALL", "WAREHOUSE", "EBO"],
         horizontal=True
     )    
     df = load_data()
