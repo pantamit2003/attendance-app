@@ -73,6 +73,77 @@ def load_data():
         return pd.DataFrame(columns=["date","name","punch_type","time","lat","lon","warehouse_id"])
     return pd.DataFrame(res.data)
 
+
+def get_attendance_pairs(employee_df):
+    """
+    Chronological IN/OUT pairing.
+    Duplicate IN/OUT records are ignored for calculation.
+    """
+
+    if employee_df.empty:
+        return [], None
+
+    records = employee_df.copy()
+
+    records["name"] = (
+        records["name"].astype(str).str.strip().str.lower()
+    )
+
+    records["punch_type"] = (
+        records["punch_type"].astype(str).str.strip().str.upper()
+    )
+
+    records["date"] = pd.to_datetime(
+        records["date"], errors="coerce"
+    ).dt.date
+
+    records["punch_datetime"] = pd.to_datetime(
+        records["date"].astype(str) + " " + records["time"].astype(str),
+        errors="coerce"
+    )
+
+    records = (
+        records.dropna(subset=["punch_datetime"])
+        .sort_values(["punch_datetime"])
+    )
+
+    pairs = []
+    open_punch = None
+
+    for _, record in records.iterrows():
+
+        punch_type = record["punch_type"]
+
+        if punch_type == "IN":
+
+            # Duplicate IN: existing open IN ko retain karo
+            if open_punch is None:
+                open_punch = record
+
+        elif punch_type == "OUT":
+
+            # OUT tabhi valid hai jab pehle IN ho
+            if open_punch is not None:
+
+                duration = (
+                    record["punch_datetime"]
+                    - open_punch["punch_datetime"]
+                )
+
+                if duration.total_seconds() >= 0:
+                    pairs.append({
+                        "IN": open_punch,
+                        "OUT": record,
+                        "duration_hours": (
+                            duration.total_seconds() / 3600
+                        )
+                    })
+
+                open_punch = None
+
+    return pairs, open_punch
+
+
 def save_row(row):
     supabase.table("attendance").insert(row).execute()
     load_data.clear()
