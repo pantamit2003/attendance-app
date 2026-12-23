@@ -313,65 +313,141 @@ if st.session_state.logged and not st.session_state.admin:
     st.markdown(f'<p style="font-size:12px;color:#aaa;margin-top:2px;">GPS: {lat:.5f}, {lon:.5f}</p>', unsafe_allow_html=True)
 
     # Load attendance
+    
+    # Load attendance
     user_clean = user.strip().lower()
     df = load_data()
+
     df["name"] = df["name"].astype(str).str.strip().str.lower()
     df["punch_type"] = df["punch_type"].astype(str).str.strip().str.upper()
     df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.date
-    today_df = df[(df["name"] == user_clean) & (df["date"] == today)]
-    already_in  = (today_df["punch_type"] == "IN").any()
-    already_out = (today_df["punch_type"] == "OUT").any()
+
+    # User ke saare available attendance records
+    user_all_df = df[df["name"] == user_clean].copy()
+
+    # Date + time ko combine karke actual datetime banana
+    user_all_df["punch_datetime"] = pd.to_datetime(
+        user_all_df["date"].astype(str) + " " + user_all_df["time"].astype(str),
+        errors="coerce"
+    )
+
+    user_all_df = user_all_df.dropna(subset=["punch_datetime"])
+    user_all_df = user_all_df.sort_values("punch_datetime")
+
+    # Sirf aaj ke records - timeline ke liye
+    today_df = user_all_df[user_all_df["date"] == today].copy()
+
+    # Aaj ka IN/OUT
+    punched_in_today = (today_df["punch_type"] == "IN").any()
+    punched_out_today = (today_df["punch_type"] == "OUT").any()
+
+    # Latest punch identify karna
+    last_punch = (
+        user_all_df.iloc[-1]
+        if not user_all_df.empty
+        else None
+    )
+
+    # Agar latest punch IN hai, toh shift abhi open hai
+    open_shift = (
+        last_punch is not None
+        and last_punch["punch_type"] == "IN"
+    )
+
+    # Open shift ka actual Punch IN datetime
+    open_punch_in = (
+        last_punch["punch_datetime"]
+        if open_shift
+        else None
+    )
+
+    # Button permissions
+    already_in = punched_in_today or open_shift
+    already_out = punched_out_today and not open_shift
 
     # Status badge
     st.markdown("<div class='section-header'>Today's Status</div>", unsafe_allow_html=True)
-    if already_out:
-        st.markdown('<span class="status-badge badge-out">🔴 Punched OUT</span>', unsafe_allow_html=True)
-    elif already_in:
-        st.markdown('<span class="status-badge badge-in">🟢 Currently IN</span>', unsafe_allow_html=True)
+
+    if open_shift:
+        st.markdown(
+            '<span class="status-badge badge-in">🟢 Currently IN</span>',
+            unsafe_allow_html=True
+        )
+    elif already_out:
+        st.markdown(
+            '<span class="status-badge badge-out">🔴 Punched OUT</span>',
+            unsafe_allow_html=True
+        )
     else:
-        st.markdown('<span class="status-badge badge-none">🟡 Not Punched Yet</span>', unsafe_allow_html=True)
+        st.markdown(
+            '<span class="status-badge badge-none">🟡 Not Punched Yet</span>',
+            unsafe_allow_html=True
+        )
 
     # Shift progress bar + timer
-    if already_in and not already_out:
-        today_in_df = today_df[today_df["punch_type"] == "IN"]
-        if not today_in_df.empty:
-            punch_in_time = pd.to_datetime(
-                today_in_df.iloc[0]["date"].strftime("%Y-%m-%d") + " " + today_in_df.iloc[0]["time"]
-            ).tz_localize(IST)
-            elapsed = now_ist() - punch_in_time
-            worked_hours = elapsed.seconds / 3600
-            hours = elapsed.seconds // 3600
-            minutes = (elapsed.seconds % 3600) // 60
-            pct = min(int((worked_hours / SHIFT_HOURS) * 100), 100)
-            bar_color = "#1a7f4b" if pct >= 100 else "#1a5fa8"
-            remaining = max(SHIFT_HOURS - worked_hours, 0)
+    if open_shift and open_punch_in is not None:
 
-            st.markdown(f"""
-            <div style="margin:10px 0;">
-              <div style="display:flex;justify-content:space-between;font-size:13px;color:#6c757d;margin-bottom:4px;">
-                <span>⏱️ {hours}h {minutes}m worked</span>
-                <span>{pct}% of shift</span>
-              </div>
-              <div class="progress-wrap">
-                <div class="progress-bar" style="width:{pct}%;background:{bar_color};"></div>
-              </div>
-              <div class="progress-label">
-                {"✅ Shift complete!" if pct >= 100 else f"⌛ {remaining:.1f} hrs remaining"}
-              </div>
-            </div>
-            """, unsafe_allow_html=True)
+        punch_in_time = IST.localize(open_punch_in.to_pydatetime())
 
+        elapsed = now_ist() - punch_in_time
+
+        total_minutes = max(int(elapsed.total_seconds() // 60), 0)
+        worked_hours = total_minutes / 60
+
+        hours = total_minutes // 60
+        minutes = total_minutes % 60
+
+        pct = min(int((worked_hours / SHIFT_HOURS) * 100), 100)
+        bar_color = "#1a7f4b" if pct >= 100 else "#1a5fa8"
+        remaining = max(SHIFT_HOURS - worked_hours, 0)
+
+        st.markdown(f"""
+        <div style="margin:10px 0;">
+          <div style="display:flex;justify-content:space-between;font-size:13px;color:#6c757d;margin-bottom:4px;">
+            <span>⏱️ {hours}h {minutes}m worked</span>
+            <span>{pct}% of shift</span>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-bar" style="width:{pct}%;background:{bar_color};"></div>
+          </div>
+          <div class="progress-label">
+            {"✅ Shift complete!" if pct >= 100 else f"⌛ {remaining:.1f} hrs remaining"}
+          </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    # Completed shift duration
     elif already_out:
-        # Show total hours worked
-        in_df  = today_df[today_df["punch_type"] == "IN"]
-        out_df = today_df[today_df["punch_type"] == "OUT"]
-        if not in_df.empty and not out_df.empty:
-            t_in  = pd.to_datetime(in_df.iloc[0]["date"].strftime("%Y-%m-%d") + " " + in_df.iloc[0]["time"]).tz_localize(IST)
-            t_out = pd.to_datetime(out_df.iloc[0]["date"].strftime("%Y-%m-%d") + " " + out_df.iloc[0]["time"]).tz_localize(IST)
-            total_sec = (t_out - t_in).seconds
-            total_h = total_sec // 3600
-            total_m = (total_sec % 3600) // 60
-            st.markdown(f"<p style='font-size:14px;color:#1a7f4b;font-weight:600;'>✅ Total hours worked today: {total_h}h {total_m}m</p>", unsafe_allow_html=True)
+
+        completed_out = today_df[
+            today_df["punch_type"] == "OUT"
+        ].iloc[-1]
+
+        previous_in = user_all_df[
+            (user_all_df["punch_type"] == "IN")
+            & (user_all_df["punch_datetime"] < completed_out["punch_datetime"])
+        ]
+
+        if not previous_in.empty:
+
+            completed_in = previous_in.iloc[-1]
+
+            total_seconds = (
+                completed_out["punch_datetime"]
+                - completed_in["punch_datetime"]
+            ).total_seconds()
+
+            total_minutes = max(int(total_seconds // 60), 0)
+
+            total_h = total_minutes // 60
+            total_m = total_minutes % 60
+
+            st.markdown(
+                f"<p style='font-size:14px;color:#1a7f4b;font-weight:600;'>"
+                f"✅ Total hours worked: {total_h}h {total_m}m</p>",
+                unsafe_allow_html=True
+            )
+
 
     # Today's punch timeline
     if not today_df.empty:
